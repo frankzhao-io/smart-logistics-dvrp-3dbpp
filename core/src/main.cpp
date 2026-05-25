@@ -1,5 +1,6 @@
 #include "Common.hpp"
 #include "Packager.hpp"
+#include "Router.hpp"
 #include "json.hpp"
 #include <iostream>
 #include <string>
@@ -18,40 +19,47 @@ int main() {
             mode = input_json["mode"];
         }
 
-        if (mode == "pack") {
-            // Parse packages
-            std::vector<Package> packages;
-            if (input_json.contains("packages")) {
-                for (const auto& item : input_json["packages"]) {
-                    packages.push_back(Package{
-                        item.at("id").get<int>(),
-                        item.at("dx").get<double>(),
-                        item.at("dy").get<double>(),
-                        item.at("dz").get<double>(),
-                        item.at("weight").get<double>()
-                    });
-                }
+        // Shared parsing of packages
+        std::vector<Package> packages;
+        if (input_json.contains("packages")) {
+            for (const auto& item : input_json["packages"]) {
+                packages.push_back(Package{
+                    item.at("id").get<int>(),
+                    item.at("dx").get<double>(),
+                    item.at("dy").get<double>(),
+                    item.at("dz").get<double>(),
+                    item.at("weight").get<double>()
+                });
             }
+        }
 
-            // Parse vehicles (we use the first vehicle for packing-only tasks)
-            if (!input_json.contains("vehicles") || input_json["vehicles"].empty()) {
+        // Shared parsing of vehicles
+        std::vector<Vehicle> vehicles;
+        if (input_json.contains("vehicles")) {
+            for (const auto& item : input_json["vehicles"]) {
+                Vehicle v;
+                v.id = item.at("id").get<std::string>();
+                v.Dx = item.at("Dx").get<double>();
+                v.Dy = item.at("Dy").get<double>();
+                v.Dz = item.at("Dz").get<double>();
+                v.max_weight = item.at("max_weight").get<double>();
+                if (item.contains("capacity")) {
+                    v.capacity = item.at("capacity").get<double>();
+                }
+                vehicles.push_back(v);
+            }
+        }
+
+        if (mode == "pack") {
+            if (vehicles.empty()) {
                 json err;
                 err["error"] = "No vehicles specified in input JSON.";
                 std::cout << err.dump(4) << std::endl;
                 return 1;
             }
 
-            const auto& v_item = input_json["vehicles"][0];
-            Vehicle vehicle{
-                v_item.at("id").get<std::string>(),
-                v_item.at("Dx").get<double>(),
-                v_item.at("Dy").get<double>(),
-                v_item.at("Dz").get<double>(),
-                v_item.at("max_weight").get<double>()
-            };
-
             CornerPointPacker packer;
-            LoadingPlan plan = packer.pack(vehicle, packages);
+            LoadingPlan plan = packer.pack(vehicles[0], packages);
 
             // Serialize output LoadingPlan
             json output;
@@ -74,9 +82,65 @@ int main() {
             output["placements"] = placements_arr;
 
             std::cout << output.dump(4) << std::endl;
+
+        } else if (mode == "route") {
+            // Parse locations
+            std::vector<Location> locations;
+            if (!input_json.contains("locations") || input_json["locations"].empty()) {
+                json err;
+                err["error"] = "Missing locations for route optimization.";
+                std::cout << err.dump(4) << std::endl;
+                return 1;
+            }
+
+            for (const auto& item : input_json["locations"]) {
+                Location loc;
+                loc.id = item.at("id").get<int>();
+                loc.x = item.at("x").get<double>();
+                loc.y = item.at("y").get<double>();
+                loc.ready_time = item.at("ready_time").get<double>();
+                loc.due_time = item.at("due_time").get<double>();
+                loc.service_time = item.at("service_time").get<double>();
+                
+                if (item.contains("package_ids")) {
+                    for (const auto& pkg_id : item["package_ids"]) {
+                        loc.package_ids.push_back(pkg_id.get<int>());
+                    }
+                }
+                locations.push_back(loc);
+            }
+
+            if (vehicles.empty()) {
+                json err;
+                err["error"] = "No vehicles specified for route optimization.";
+                std::cout << err.dump(4) << std::endl;
+                return 1;
+            }
+
+            VRPTWSolver solver;
+            std::vector<Route> routes = solver.solve(locations, vehicles, packages);
+
+            // Serialize output routes
+            json output;
+            json routes_arr = json::array();
+            for (const auto& rt : routes) {
+                json rt_json;
+                rt_json["vehicle_id"] = rt.vehicle_id;
+                rt_json["node_sequence"] = rt.node_sequence;
+                rt_json["arrival_times"] = rt.arrival_times;
+                rt_json["departure_times"] = rt.departure_times;
+                rt_json["total_distance"] = rt.total_distance;
+                rt_json["total_weight"] = rt.total_weight;
+                rt_json["valid"] = rt.valid;
+                routes_arr.push_back(rt_json);
+            }
+            output["routes"] = routes_arr;
+
+            std::cout << output.dump(4) << std::endl;
+
         } else {
             json err;
-            err["error"] = "Mode '" + mode + "' is not supported in Phase 1.";
+            err["error"] = "Mode '" + mode + "' is not supported.";
             std::cout << err.dump(4) << std::endl;
             return 1;
         }

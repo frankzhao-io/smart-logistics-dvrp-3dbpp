@@ -33,6 +33,7 @@ struct Vehicle {
     double Dy; // Container Width along Y
     double Dz; // Container Height along Z
     double max_weight;
+    double capacity = 0.0; // Max package quantity or general capacity metric if needed
 };
 
 struct LoadingPlan {
@@ -41,6 +42,27 @@ struct LoadingPlan {
     double vol_utilization = 0.0;
     double weight_utilization = 0.0;
     bool placed_success = false;
+};
+
+// VRPTW Structures
+struct Location {
+    int id;
+    double x;
+    double y;
+    double ready_time;
+    double due_time;
+    double service_time;
+    std::vector<int> package_ids; // Packages related to this customer
+};
+
+struct Route {
+    std::string vehicle_id;
+    std::vector<int> node_sequence;       // e.g. [0, 3, 5, 0] where 0 is depot
+    std::vector<double> arrival_times;    // arrival time at each node in sequence
+    std::vector<double> departure_times;  // departure time at each node
+    double total_distance = 0.0;
+    double total_weight = 0.0;            // sum of package weights on this route
+    bool valid = true;
 };
 
 } // namespace SmartLogistics
