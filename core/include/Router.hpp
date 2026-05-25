@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <memory>
+#include <map>
 
 namespace SmartLogistics {
 
@@ -17,7 +18,6 @@ public:
     }
 
     inline double get_travel_time(int from_idx, int to_idx) const {
-        // In simple model, travel time equals distance (speed = 1.0)
         return get_distance(from_idx, to_idx);
     }
 
@@ -30,11 +30,19 @@ class VRPTWSolver {
 public:
     VRPTWSolver() = default;
 
-    // Solves the static VRPTW problem and returns route solutions
+    // Solves the static VRPTW problem using ALNS adaptive search
     std::vector<Route> solve(
         const std::vector<Location>& locations,
         const std::vector<Vehicle>& vehicles,
         const std::vector<Package>& packages
+    );
+
+    // Dynamic execution of ALNS meta-heuristic with configurable iterations
+    std::vector<Route> solve_alns(
+        const std::vector<Location>& locations,
+        const std::vector<Vehicle>& vehicles,
+        const std::vector<Package>& packages,
+        int max_iterations
     );
 
     // Evaluates a given route sequence and calculates times, weights, and validity
@@ -50,6 +58,43 @@ public:
 private:
     // Helper to find a package by ID
     const Package* find_package(int pkg_id, const std::vector<Package>& packages) const;
+
+    // --- ALNS Destroy Operators ---
+    std::vector<int> random_destroy(
+        std::vector<std::vector<int>>& sequences,
+        int num_to_remove
+    );
+
+    std::vector<int> worst_cost_destroy(
+        std::vector<std::vector<int>>& sequences,
+        int num_to_remove,
+        const std::vector<Vehicle>& vehicles,
+        const std::vector<Location>& locations,
+        const std::vector<Package>& packages,
+        const DistanceMatrix& dist_matrix
+    );
+
+    // --- ALNS Repair Operators ---
+    void greedy_repair(
+        std::vector<std::vector<int>>& sequences,
+        const std::vector<int>& removed_nodes,
+        const std::vector<Vehicle>& vehicles,
+        const std::vector<Location>& locations,
+        const std::vector<Package>& packages,
+        const DistanceMatrix& dist_matrix
+    );
+
+    void regret_repair(
+        std::vector<std::vector<int>>& sequences,
+        const std::vector<int>& removed_nodes,
+        const std::vector<Vehicle>& vehicles,
+        const std::vector<Location>& locations,
+        const std::vector<Package>& packages,
+        const DistanceMatrix& dist_matrix
+    );
+
+    // Roulette wheel selection helper
+    int select_operator(const std::vector<double>& weights);
 };
 
 } // namespace SmartLogistics

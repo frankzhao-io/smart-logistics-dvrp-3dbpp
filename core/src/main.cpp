@@ -117,8 +117,13 @@ int main() {
                 return 1;
             }
 
+            int max_iterations = 150;
+            if (input_json.contains("iterations")) {
+                max_iterations = input_json["iterations"].get<int>();
+            }
+
             VRPTWSolver solver;
-            std::vector<Route> routes = solver.solve(locations, vehicles, packages);
+            std::vector<Route> routes = solver.solve_alns(locations, vehicles, packages, max_iterations);
 
             // Serialize output routes
             json output;

@@ -166,9 +166,15 @@ C++ 核心作為獨立 CLI 執行檔，接收 stdin 傳入的 `input.json`，並
 
 ##### `VRPTWSolver` (`core/include/Router.hpp`)
 *   `solve(locations, vehicles, packages)`:
-    *   *職責*：結合 Clarke-Wright Savings 儲蓄演算法建立初始路線，並以 Tabu Search (Relocate / Swap 算子) 進行最佳化，在路線變更時會主動調用 `pack_coupled` 進行 3D 裝載約束交叉校驗。
+    *   *職責*：預設調用自適應大鄰域搜尋 (ALNS) 求解引擎，進行 150 次迭代優化。
+*   `solve_alns(locations, vehicles, packages, max_iterations)`:
+    *   *職責*：執行 ALNS 元啟發式演算法，利用輪盤法自適應選取 Destroy 與 Repair 算子進行迭代優化，並動態調校算子權重與退火接受機制。
+*   `random_destroy(sequences, num_to_remove)` / `worst_cost_destroy(...)`:
+    *   *職責*：ALNS 破壞算子，隨機或以最高成本開銷移除部分客戶節點以擴充搜尋空間。
+*   `greedy_repair(...)` / `regret_repair(...)`:
+    *   *職責*：ALNS 修復算子，以最省距離開銷（Greedy）或最大機會成本差值（Regret）將移除節點重新插值回有效路線中。
 *   `evaluate_route(seq, vehicle_id, vehicle, locations, packages, dist_matrix)`:
-    *   *職責*：評估單一配送順序的合法性，精確計算等待時間、超時懲罰、載重累積以及 3D 裝載約束。
+    *   *職責*：評估單一配送順序的合法性，精確計算等待時間、超時懲罰、載重累積以及 3D 裝載 LIFO/重力約束。
 
 ---
 
