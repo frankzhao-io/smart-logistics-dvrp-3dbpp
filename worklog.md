@@ -65,6 +65,15 @@
 *   **驗證結果**：ALNS 在 100 次迭代內成功將總行駛距離從 `142.77` 壓縮優化至 `128.50`（優化率高達 **10%**），收斂性能卓越。
 *   **Git 提交**：執行 Commit `feat: 升級 C++ 路由引擎為學術級自適應大鄰域搜尋 (ALNS)...`。
 
+#### 8. 功能升級：動態事件擴充與多車協同避堵視覺化對比 (2026-05-25 16:38)
+*   **任務內容**：
+    *   建立 [simulator/event_injector.py](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/simulator/event_injector.py) 定義 `TRAFFIC_JAM`（塞車路段權重乘算）、`ORDER_CANCEL`（訂單取消）與 `RUSH_ORDER`（突發急件插單）事件結構。
+    *   升級 [simulator/main_sim.py](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/simulator/main_sim.py)，實作多車協同 sub-problem 自適應本地順序 ID 映射與 re-optimization。當突發急件插入時，對所有車輛進行模擬評估並將急件指派至開銷增加最低且符合 3D 裝載與時間窗的車輛。
+    *   優化 Folium 地圖渲染 [visualization/draw_gantt.py](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/visualization/draw_gantt.py)，同時以 **灰色虛線** 與 **彩色實線** 繪製塞車前原訂路線 vs 動態避堵新路線。
+    *   實作動態多事件協同避堵 pytest 整合測試 [tests/test_dynamic_reroute.py](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/tests/test_dynamic_reroute.py)。
+*   **驗證結果**：通過全部 13 項 pytest 測試。在模擬中，當 t=20.0 遭遇車禍、t=45.0 客戶 4 取消、t=70.0 插入急件 5 時，系統在 **~9ms** 內即時重算，完美生成繞路對比網頁。
+*   **Git 提交**：執行 Commit `feat: 實作動態事件 (塞車/訂單取消/急件插單)、多車協同 re-optimize 與 original/detour 路線地圖比較...`。
+
 ---
 
 ### 📈 當前專案狀態與進度表
@@ -76,5 +85,6 @@
 | **第三階段** | 雙模組耦合與動態事件響應 | **100% 已完成** | `main_sim.py`, C++ 耦合器 | `tests/test_phase3.py` |
 | **第四階段** | 效能優化與視覺化呈現 | **100% 已完成** | `draw_3d_box.py`, `draw_gantt.py`, `benchmark_parser.py` | `tests/test_phase4.py` |
 | **演算法升級** | 學術級 ALNS 引擎重構 | **100% 已完成** | C++ ALNS 輪盤/權重調校核心 | `tests/test_alns_convergence.py` |
+| **功能升級** | 多車協同避堵與地圖對比 | **100% 已完成** | `event_injector.py`, 避堵/插單計算 | `tests/test_dynamic_reroute.py` |
 
 ---
