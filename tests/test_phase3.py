@@ -98,11 +98,12 @@ def test_dynamic_rerouting_simulation():
     assert sim.routes["truck_1"]["node_sequence"] == [0, 1, 2, 0]
     
     # Inject a dynamic traffic crash event at t = 0.5 between node 1 and 2, multiplier = 20.0
-    sim.event_queue.add_event(
-        time=0.5,
-        event_type="traffic_crash",
+    from simulator.event_injector import Event
+    sim.add_event(Event(
+        trigger_time=0.5,
+        event_type="TRAFFIC_JAM",
         data={"loc1": 1, "loc2": 2, "multiplier": 20.0}
-    )
+    ))
     
     sim.step(0.4)
     assert pytest.approx(sim.current_time) == 0.4

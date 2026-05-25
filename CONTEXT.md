@@ -180,13 +180,15 @@ C++ 核心作為獨立 CLI 執行檔，接收 stdin 傳入的 `input.json`，並
 
 #### 3.2 Python 模擬器與工具類別
 ##### `TimeSimulator` (`simulator/main_sim.py`)
-*   `initialize_simulation()`: 呼叫 C++ Core 取得初始靜態路徑並初始化車輛位置與狀態。
-*   `step(dt)`: 推進模擬時間，並在特定的時間點推進物流車行駛、觸發客戶服務。
-*   `trigger_reoptimization(vehicle_id)`: 當路況事件發生時，抽取未造訪客戶與當前位置座標，建構子問題並呼叫 C++ Core 重新優化，完成動態繞路。
+*   `initialize_simulation()`: 呼叫 C++ Core 取得初始靜態路徑並初始化車輛位置與狀態，並備份原始計畫路線。
+*   `step(dt)`: 推進模擬時間，在時間點觸發動態路況事件，調用車輛前進與客戶裝卸服務。
+*   `add_event(event)`: 將動態事件（TRAFFIC_JAM、ORDER_CANCEL、RUSH_ORDER）加入時間軸佇列中。
+*   `trigger_reoptimization(vehicle_id)`: 當發生塞車事件時，將剩餘未造訪點的全球 ID 對應成局部順序 ID 送至 C++ 核心重算避堵路徑，並回傳重對照之最優路線。
+*   `insert_rush_order(new_node_id)`: 當突發急件插入時，對所有行進中車輛進行 sub-problem 協同插單估算，將其排定至距離增長最低且 3D 裝載可行的最優車輛與路徑中。
+*   `recalculate_route_times(vehicle_id, sequence)`: 在發生事件或路線變更後，基於最新的路況權重重新校驗並計算整條路線的時間軸。
 
-##### `EventQueue` (`simulator/main_sim.py`)
-*   `add_event(time, type, data)`: 將「車禍」、「新訂單」等動態路況事件加入時間軸佇列。
-*   `pop_due_events(current_time)`: 取出當前時間點需要被觸發的動態事件。
+##### `Event` (`simulator/event_injector.py`)
+*   *職責*：設計 Event 結構，支援 `TRAFFIC_JAM`（路段權重加倍）、`ORDER_CANCEL`（取消節點）與 `RUSH_ORDER`（新插入急件與包裹）。
 
 ##### `BenchmarkParser` (`simulator/benchmark_parser.py`)
 *   `parse_solomon(file_path, max_customers)`: 解析標準 Solomon VRPTW 文字格式標竿資料，自動生成座標與時間窗，並將 node demand 自動轉化為對應重量與體積的 Package 物件。
@@ -194,8 +196,8 @@ C++ 核心作為獨立 CLI 執行檔，接收 stdin 傳入的 `input.json`，並
 ##### `draw_3d_loading(plan, vehicle, save_path)` (`visualization/draw_3d_box.py`)
 *   *職責*：使用 `matplotlib` (mplot3d) 繪製車廂內包裹擺放的 3D 有色方塊圖並標註 ID，保存為 PNG 檔案。
 
-##### `generate_route_map(routes, locations, save_path)` (`visualization/draw_gantt.py`)
-*   *職責*：使用 `folium` 函式庫，將路線座標投射到台北市 OpenStreetMap 上，渲染出包含起訖點、配送順序、時間狀態之彩色路線網頁 HTML。
+##### `generate_route_map(routes, locations, save_path, original_routes=None)` (`visualization/draw_gantt.py`)
+*   *職責*：使用 `folium` 渲染台北市 OpenStreetMap。若提供 `original_routes`，則會在同張地圖上同時以「灰色虛線」與「彩色實線」對比呈現出**事件前原訂路線**與**動態避堵後新路線**的軌跡。
 
 ---
 
