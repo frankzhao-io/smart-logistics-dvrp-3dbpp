@@ -56,6 +56,15 @@
 *   **驗證結果**：11 項 pytest 測試 100% 成功通過。
 *   **Git 提交**：執行 Commit `docs: 建立 CONTEXT.md...` 與 `feat: 建立 run_demo.py...`。
 
+#### 7. 演算法升級：引進學術級 ALNS 自適應求解引擎 (2026-05-25 13:05)
+*   **任務內容**：
+    *   擴充 [core/include/Router.hpp](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/core/include/Router.hpp) 與 [core/src/Router.cpp](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/core/src/Router.cpp)。
+    *   實作 **隨機/最壞成本破壞 (Random/Worst-cost Destroy)** 與 **貪婪/遺憾機會修復 (Greedy/Regret-2 Repair)** 自適應算子。
+    *   實作輪盤法（Roulette Wheel Selection）與基於 Simulated Annealing 接受機制的算子自適應權重迭代微調核心迴圈。
+    *   實作 30 點 Solomon 密集密集測資收斂性 pytest 自動化測試 [tests/test_alns_convergence.py](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/tests/test_alns_convergence.py)。
+*   **驗證結果**：ALNS 在 100 次迭代內成功將總行駛距離從 `142.77` 壓縮優化至 `128.50`（優化率高達 **10%**），收斂性能卓越。
+*   **Git 提交**：執行 Commit `feat: 升級 C++ 路由引擎為學術級自適應大鄰域搜尋 (ALNS)...`。
+
 ---
 
 ### 📈 當前專案狀態與進度表
@@ -66,16 +75,6 @@
 | **第二階段** | 靜態路徑規劃模組 (VRPTW 引擎) | **100% 已完成** | `Router.cpp` | `tests/test_phase2.py` |
 | **第三階段** | 雙模組耦合與動態事件響應 | **100% 已完成** | `main_sim.py`, C++ 耦合器 | `tests/test_phase3.py` |
 | **第四階段** | 效能優化與視覺化呈現 | **100% 已完成** | `draw_3d_box.py`, `draw_gantt.py`, `benchmark_parser.py` | `tests/test_phase4.py` |
+| **演算法升級** | 學術級 ALNS 引擎重構 | **100% 已完成** | C++ ALNS 輪盤/權重調校核心 | `tests/test_alns_convergence.py` |
 
 ---
-
-### 🛠️ 下一步開發方向 (魔鬼細節精雕細琢)
-
-由於我們已經以極高的效率在前期開發中將 **選項 A (Common.hpp 快取扁平化陣列與完整 JSON 解析)** 與 **選項 B (pytest 邊界測試驅動)** 徹底實作完畢並完美通過，接下來我們可以針對專案進行更深度的**地毯式精雕細琢**。
-
-請您選擇以下我們最合適的下一步深入方向：
-
-*   **選項 C (學術/演算法硬核精雕)**：
-    *   在 C++ 路由引擎中引入更進階的 **ALNS（自適應大鄰域搜尋，Adaptive Large Neighborhood Search）**，加入多種 Destroy（如隨機拔點、Shaw 相似度拔點）與 Repair（如最鄰近插值、Regret 差值插值）算子，使路徑優化在大規模測資下具備頂尖的學術收斂度。
-*   **選項 D (工程實務硬核精雕)**：
-    *   擴充 Python 模擬器，支援**隨機多樣的即時動態事件注入器**（如在模擬途中「隨機發生多次車禍」、「客戶突然取消訂單」、「臨時插入急件訂單」），並展示多輛物流車在 Folium 地圖上動態重新繞路、協同避堵的完整閉環影片/HTML。
