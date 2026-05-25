@@ -1,4 +1,5 @@
 #include "Router.hpp"
+#include "Packager.hpp"
 #include <cmath>
 #include <algorithm>
 #include <iostream>
@@ -57,6 +58,8 @@ Route VRPTWSolver::evaluate_route(
     double current_dist = 0.0;
     double route_weight = 0.0;
 
+    std::vector<Package> route_packages;
+
     for (size_t i = 1; i < len; ++i) {
         int prev = node_sequence[i - 1];
         int curr = node_sequence[i];
@@ -80,11 +83,12 @@ Route VRPTWSolver::evaluate_route(
         route.departure_times[i] = depart_t;
         current_time = depart_t;
 
-        // Weight collection (only count customer nodes, depot packages is empty)
+        // Weight collection (only count customer nodes)
         if (curr != 0) {
             for (int pkg_id : curr_loc.package_ids) {
                 if (const Package* pkg = find_package(pkg_id, packages)) {
                     route_weight += pkg->weight;
+                    route_packages.push_back(*pkg);
                 }
             }
         }
@@ -95,6 +99,15 @@ Route VRPTWSolver::evaluate_route(
 
     if (route_weight > vehicle.max_weight) {
         route.valid = false; // Exceeds weight capacity
+    }
+
+    // Phase 3: Perform 3D Bin Packing Coupling (Physical, LIFO, and Gravity constraints check)
+    if (route.valid && !route_packages.empty()) {
+        CornerPointPacker packer;
+        LoadingPlan pack_plan = packer.pack_coupled(vehicle, route_packages, node_sequence, locations);
+        if (!pack_plan.placed_success) {
+            route.valid = false; // Invalid route because cargo cannot be safely packed
+        }
     }
 
     return route;
@@ -141,10 +154,7 @@ std::vector<Route> VRPTWSolver::solve(
     });
 
     // We can merge routes as long as weight capacities and time windows are satisfied.
-    // Try to assign merged sequences to vehicles sequentially.
-    // For simplicity, we merge routes in the sequence list.
     for (const auto& sv : savings) {
-        // Find route ending with sv.i and route starting with sv.j
         int r_i_idx = -1;
         int r_j_idx = -1;
 
@@ -161,24 +171,22 @@ std::vector<Route> VRPTWSolver::solve(
         }
 
         if (r_i_idx != -1 && r_j_idx != -1 && r_i_idx != r_j_idx) {
-            // Attempt merging: merge r_j_idx into r_i_idx
             std::vector<int> merged = sequences[r_i_idx];
             merged.pop_back(); // Remove ending 0
             for (size_t k = 1; k < sequences[r_j_idx].size(); ++k) {
                 merged.push_back(sequences[r_j_idx][k]);
             }
 
-            // Test validity using the first vehicle specifications (temporary check)
+            // Test validity using the first vehicle specifications
             Route evaluated = evaluate_route(merged, vehicles[0].id, vehicles[0], locations, packages, dist_matrix);
             if (evaluated.valid) {
-                // Merge accepted
                 sequences[r_i_idx] = merged;
                 sequences.erase(sequences.begin() + r_j_idx);
             }
         }
     }
 
-    // 3. Local Search (Relocate and Swap) to optimize the route plan
+    // 3. Local Search (Relocate and Swap)
     bool improved = true;
     int iterations = 0;
     const int MAX_ITER = 50;
@@ -187,7 +195,6 @@ std::vector<Route> VRPTWSolver::solve(
         improved = false;
         iterations++;
 
-        // Try Relocate: move node C from route R1 to route R2 at position P
         for (size_t r1 = 0; r1 < sequences.size(); ++r1) {
             for (size_t n_idx = 1; n_idx < sequences[r1].size() - 1; ++n_idx) {
                 int node = sequences[r1][n_idx];
@@ -196,13 +203,11 @@ std::vector<Route> VRPTWSolver::solve(
                     for (size_t insert_pos = 1; insert_pos < sequences[r2].size(); ++insert_pos) {
                         if (r1 == r2 && (insert_pos == n_idx || insert_pos == n_idx + 1)) continue;
 
-                        // Create candidate sequences
                         std::vector<int> cand_seq1 = sequences[r1];
                         cand_seq1.erase(cand_seq1.begin() + n_idx);
 
                         std::vector<int> cand_seq2 = sequences[r2];
                         if (r1 == r2) {
-                            // If same route, adjust insert position if it shifted
                             size_t adj_pos = insert_pos;
                             if (insert_pos > n_idx) adj_pos--;
                             cand_seq2 = cand_seq1;
@@ -211,7 +216,6 @@ std::vector<Route> VRPTWSolver::solve(
                             cand_seq2.insert(cand_seq2.begin() + insert_pos, node);
                         }
 
-                        // Evaluate new routes
                         Vehicle v1 = vehicles[std::min(r1, vehicles.size() - 1)];
                         Vehicle v2 = vehicles[std::min(r2, vehicles.size() - 1)];
 
@@ -226,9 +230,7 @@ std::vector<Route> VRPTWSolver::solve(
                             double new_cost = (cand_seq1.size() == 2 ? 0.0 : eval1.total_distance) + eval2.total_distance;
 
                             if (new_cost < old_cost - 1e-4) {
-                                // Accept move!
                                 if (cand_seq1.size() == 2) {
-                                    // Remove empty route
                                     sequences[r2] = cand_seq2;
                                     sequences.erase(sequences.begin() + r1);
                                 } else {
@@ -248,11 +250,10 @@ std::vector<Route> VRPTWSolver::solve(
         }
     }
 
-    // 4. Assign routes to available vehicles and build result
     std::vector<Route> final_routes;
     for (size_t i = 0; i < sequences.size(); ++i) {
         if (i >= vehicles.size()) {
-            std::cerr << "Warning: Not enough vehicles to cover all routes." << std::endl;
+            std::cerr << "Warning: Not enough vehicles." << std::endl;
             break;
         }
         const Vehicle& vehicle = vehicles[i];
