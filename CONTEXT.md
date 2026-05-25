@@ -199,6 +199,9 @@ C++ 核心作為獨立 CLI 執行檔，接收 stdin 傳入的 `input.json`，並
 ##### `generate_route_map(routes, locations, save_path, original_routes=None)` (`visualization/draw_gantt.py`)
 *   *職責*：使用 `folium` 渲染台北市 OpenStreetMap。若提供 `original_routes`，則會在同張地圖上同時以「灰色虛線」與「彩色實線」對比呈現出**事件前原訂路線**與**動態避堵後新路線**的軌跡。
 
+##### `run_all.bat` / `run_all.sh` (專案根目錄)
+*   *職責*：生產級一鍵啟動腳本。自動偵測 CMake/GCC/Clang 編譯並優化建構 C++ Core，啟動虛擬環境執行 13 項 pytest 自動化測試，最後運行離散時間動態模擬示範，生成裝載圖與台北市互動軌跡網頁。
+
 ---
 
 ### 4. 未來的合作規範
@@ -207,3 +210,4 @@ C++ 核心作為獨立 CLI 執行檔，接收 stdin 傳入的 `input.json`，並
 > - **介面一致性**：若未來因為新功能需求，修改了 `Common.hpp` 的 Class/Struct 欄位，或者調整了 JSON 資料契約（例如在 input.json 加入了 `mode: "new_feature"`），**必須同步更新此檔案的 JSON Schema**。
 > - **函數簽名變更**：如果修改了 C++ 核心方法的參數（例如調整 `pack_coupled` 的引數），也必須在此導覽檔中同步更新函數索引。
 > - **階段成果登記**：本檔案應始終反映當前最新的穩定版本。任何開發階段的新成果應在驗證無誤並提交 git 後更新於本檔案中。
+

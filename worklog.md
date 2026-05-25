@@ -74,6 +74,15 @@
 *   **驗證結果**：通過全部 13 項 pytest 測試。在模擬中，當 t=20.0 遭遇車禍、t=45.0 客戶 4 取消、t=70.0 插入急件 5 時，系統在 **~9ms** 內即時重算，完美生成繞路對比網頁。
 *   **Git 提交**：執行 Commit `feat: 實作動態事件 (塞車/訂單取消/急件插單)、多車協同 re-optimize 與 original/detour 路線地圖比較...`。
 
+#### 9. 專案拋光與一鍵啟動自動化 (2026-05-25 16:45)
+*   **任務內容**：
+    *   撰寫 Windows / Linux 跨平台一鍵啟動自動化腳本 [run_all.bat](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/run_all.bat) 與 [run_all.sh](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/run_all.sh)，支援 CMake/GCC/Clang 自動相容編譯，並排除 Windows Batch 巢狀括號語法解析與 Pipe 斷流 Bug。
+    *   精雕 GitHub 門面，撰寫驚豔的繁體中文 [README.md](file:///d:/0_code/_SmartLogistics-DVRP-3DBPP/README.md)，包含詳細技術亮點（Metrics & Highlights）、架構 Mermaid 拓撲、快速開始與 3D/Map 視覺化引導。
+    *   修正 `core/CMakeLists.txt` 漏登 `src/Router.cpp` 的編譯 Bug，提升使用者建構體驗。
+    *   更新 `CONTEXT.md` 知識圖譜以登記新加入之一鍵啟動腳本。
+*   **驗證結果**：執行 `.\run_all.bat nopause` 100% 成功一鍵完成 C++ 極速編譯、13 項 pytest 全過與動態物流示範 HTML/PNG 生成。
+*   **Git 提交**：執行 Commit `docs: 建立 README.md、一鍵啟動腳本並修正 CMakeLists.txt...`。
+
 ---
 
 ### 📈 當前專案狀態與進度表
@@ -86,5 +95,7 @@
 | **第四階段** | 效能優化與視覺化呈現 | **100% 已完成** | `draw_3d_box.py`, `draw_gantt.py`, `benchmark_parser.py` | `tests/test_phase4.py` |
 | **演算法升級** | 學術級 ALNS 引擎重構 | **100% 已完成** | C++ ALNS 輪盤/權重調校核心 | `tests/test_alns_convergence.py` |
 | **功能升級** | 多車協同避堵與地圖對比 | **100% 已完成** | `event_injector.py`, 避堵/插單計算 | `tests/test_dynamic_reroute.py` |
+| **專案拋光** | 一鍵啟動與開源 README 包裝 | **100% 已完成** | `run_all.bat`, `run_all.sh`, `README.md` | `run_all.bat nopause` |
 
 ---
+
