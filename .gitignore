@@ -1,0 +1,28 @@
+# C++ compiled outputs
+build/
+bin/
+out/
+*.exe
+*.dll
+*.so
+*.dylib
+*.obj
+*.o
+*.a
+*.lib
+
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE and OS files
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
