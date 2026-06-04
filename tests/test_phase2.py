@@ -86,10 +86,11 @@ def test_time_window_violation():
     
     result = run_solver(input_data)
     
-    # The route generated will either be marked as invalid (due to window violation) or node remains unserved.
+    # Under soft time windows, late arrivals are valid but penalized
     assert len(result["routes"]) >= 1
     route = result["routes"][0]
-    assert route["valid"] is False
+    assert route["valid"] is True
+    assert route["late_penalty"] > 0.0
 
 def test_capacity_split():
     """Verify that multiple customers are served by separate vehicles if weight capacity is exceeded."""

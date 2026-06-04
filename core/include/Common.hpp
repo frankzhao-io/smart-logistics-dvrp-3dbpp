@@ -34,6 +34,7 @@ struct Vehicle {
     double Dz; // Container Height along Z
     double max_weight;
     double capacity = 0.0; // Max package quantity or general capacity metric if needed
+    double empty_weight = 100.0; // Default empty truck weight for fuel/energy calculation
 };
 
 struct LoadingPlan {
@@ -63,6 +64,14 @@ struct Route {
     double total_distance = 0.0;
     double total_weight = 0.0;            // sum of package weights on this route
     bool valid = true;
+    double late_penalty = 0.0;            // late arrival penalty cost
+    double rehandling_penalty = 0.0;      // cargo LIFO shifting rehandling penalty cost
+    double scope3_emissions = 0.0;        // Scope 3 Carbon emissions (kg CO2)
+    double eco_weight = 0.0;              // Optimization weight (0.0: cost, 1.0: eco)
+
+    inline double get_cost() const {
+        return total_distance + late_penalty + rehandling_penalty;
+    }
 };
 
 } // namespace SmartLogistics

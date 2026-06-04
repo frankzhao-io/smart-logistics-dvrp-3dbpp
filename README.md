@@ -6,29 +6,34 @@
 [![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen.svg?style=flat-square)]()
 [![Tests Pass](https://img.shields.io/badge/Tests-13%20%2F%2013%20Passed-success.svg?style=flat-square)]()
 
-本專案是一個**高階智慧物流調度決策系統**，深度耦合了兩個運籌學（Operations Research）中的古典 NP-hard 難題——**帶時間窗的車輛路徑規劃（VRPTW）**與**三維裝載優擺問題（3DBPP）**。
+本專案是一個**多車次即時動態路徑規劃與三維裝載優化系統**，旨在整合求解運籌學（Operations Research）中的兩個經典 NP-hard 難題——**帶時間窗的車輛路徑規劃（VRPTW）**與**三維裝載問題（3DBPP）**。
 
-系統採用 **C++ 運算核心 + Python 離散時間模擬與視覺化** 的高效雙層解耦架構。能針對工業級的「突發車禍、訂單取消、急件突發插單」等動態路況事件，在 **10毫秒內** 完成多車協同即時避堵與 LIFO/重力裝載查驗的「局部重優化（Local Re-optimization）」。
-
----
-
-## 🚀 核心技術亮點 (Technical Highlights)
-
-*   ⚡ **C++ ALNS 極速重算 (< 10ms)**：採用自適應大鄰域搜尋（ALNS）元啟發式演算法，結合隨機/最壞破壞（Destroy）與貪婪/遺憾機會修復（Repair）算子，並在輪盤法中融入模擬退火（Simulated Annealing）接受機制。單次動態事件重算反應時間僅約 **9ms**，並在密集 Solomon 測資下展現卓越的收斂性能（總距離最佳化率高達 **10%**）。
-*   📦 **3D 裝載雙向硬約束（LIFO + 重力支撐）**：
-    *   **後到先裝（LIFO）約束**：確保先送達的包裹在 X 軸出貨路徑上（朝向車廂後門出口）絕對不被後續配送的包裹阻擋。
-    *   **重力支撐約束**：任何擺放在空中的箱子（Z > 0），其底部投影面積必須獲得下方已有箱子大於 **60%** 的接觸面支撐，完全排除懸空及不穩定裝載。
-*   🚲 **多車動態協同避堵與插單**：
-    *   **路段塞車（TRAFFIC_JAM）**：即時調整路段行車時間權重，自動重算避堵路線。
-    *   **訂單取消（ORDER_CANCEL）**：自動將取消點從執行路線中剔除，並即時平滑後續時間窗。
-    *   **急件插單（RUSH_ORDER）**：動態對所有在途車輛進行「增長開銷 + 3D 裝載可行性」綜合評估，實現最優車輛協同指派。
-*   🏎️ **記憶體快取優化 (Cache Locality)**：將多維距離矩陣扁平化為一維連續平坦化快取陣列，以 $O(1)$ 時間複雜度與極高 CPU 快取命中率執行路徑評估。
+系統採用 **C++ 計算核心 + Python 離散時間模擬與數據視覺化** 的雙層解耦架構。針對「路段擁堵、訂單取消、急件插單」等動態事件，系統能在 **10 毫秒內** 完成多車協同路徑重規劃與結合 LIFO/重力支撐約束的局部重優化（Local Re-optimization）。
 
 ---
 
-## 🗺️ 專案依賴與架構拓撲 (System Architecture)
+## 🛠️ 核心功能與算法設計 (Core Features & Design)
 
-本專案將高效能演算法（C++）與動態模擬、UI/圖表渲染（Python）進行微服務解耦，資料交換格式使用標準 CLI `input.json` / `output.json`。
+*   📈 **多目標決策優化與 What-If 模擬**：
+    *   **預快取模擬數據**：在 Python 模擬層預先計算 Traditional Cost ($w_{eco}=0.0$)、Balanced Mode ($w_{eco}=0.5$) 及 Green ESG Eco ($w_{eco}=1.0$) 三種優化權重的路徑與裝載決策鏈，並序列化至前端。
+    *   **What-If 模擬切換**：前端設有 Pareto 決策滑桿，切換時可在毫秒級抽換資料集，即時更新 Leaflet 地圖路網、Three.js 3D 裝載、甘特圖及事件日誌。
+    *   **一般送貨與動態攬收混合調度**：在需求總表與地圖總覽中區分**一般送貨 (Delivery)**與**動態攬收 (Pickup)**業務，防止動態插單時的調度邏輯混淆。
+*   ⚡ **高效 C++ 求解器 (ALNS)**：採用自適應大鄰域搜尋（Adaptive Large Neighborhood Search, ALNS）演算法，結合隨機/最壞破壞（Destroy）與貪婪/遺憾機會修復（Repair）算子，並使用模擬退火（Simulated Annealing）作為接受準則。單次動態事件重算反應時間約 **9ms**，在 Solomon 測試集上相較於初始解平均可縮短約 **10%** 的行駛距離。
+*   📦 **三維裝載約束 (3D Packing Constraints)**：
+    *   **後到先裝（LIFO）約束**：確保先送達的包裹在出貨路徑上不會被後續配送的包裹阻擋。
+    *   **重力支撐約束**：放置於上層的箱子（$Z > 0$），其底部投影面積須有大於 **60%** 的部分獲得下方箱子支撐，以確保裝載穩定性。
+*   🚲 **動態事件響應與多車協同 (Dynamic Event Response)**：
+    *   **路段擁堵 (`TRAFFIC_JAM`)**：調整路段行車時間權重，重新規劃路線以避開擁堵路段。
+    *   **訂單取消 (`ORDER_CANCEL`)**：將取消的客戶點自路線中剔除，平滑後續的時間窗，並將對應包裹標記為滯留件（留在車上不卸貨）。
+    *   **急件插單 (`RUSH_ORDER`)**：綜合評估在途車輛的「新增行駛開銷」與「車廂 3D 裝載可行性」進行最佳指派。例如在 Eco 模式下指派起點待命車輛，在 Cost/Balanced 模式下則指派途中的車輛順路攬收。
+*   🏎️ **記憶體快取與局部性優化 (Cache Locality)**：將距離與時間矩陣扁平化為一維連續陣列，提高 CPU 快取命中率，使路徑評估的查詢開銷降至最低。
+
+
+---
+
+## 🗺️ 系統架構與數據流 (System Architecture & Data Flow)
+
+本專案採用雙層架構，將高效能求解引擎（C++）與模擬及視覺化（Python）進行解耦，兩者透過子行程 (Subprocess) 及 JSON 格式檔案 (`input.json` / `output.json`) 進行資料交換。
 
 ```mermaid
 graph TD
@@ -60,14 +65,22 @@ graph TD
 
 ## 📊 視覺化成果展示 (Visualizations)
 
-### 1. 台北市動態路徑避堵與重規劃軌跡 (Folium Map)
-在同張互動式 OpenStreetMap 地圖上，灰色虛線呈現遭遇動態事件（如嚴重車禍、塞車）前原訂的計畫路徑；彩色實線則標註出系統即時在毫秒內重新規劃、完美避堵的動態Detour路徑：
+### 1. 互動式 3D 決策網頁儀表板 (Decision Dashboard)
+系統會生成網頁儀表板 [docs/dashboard.html](file:///d:/_dev/_SmartLogistics-DVRP-3DBPP/docs/dashboard.html)，可在瀏覽器中進行以下操作：
+- **Pareto 決策滑桿**：切換 Traditional Cost、Balanced、Green ESG 模式。
+- **Leaflet.js 路網地圖**：顯示車輛的動態路徑，並以標記區分送貨 (Delivery) 與攬收 (Pickup) 任務。
+- **Three.js 3D 裝載視覺化**：支援 3D 車廂內包裹堆疊的旋轉與縮放，並標示已送達（半透明灰色）、急件（黃色）與滯留包裹（紅色）。
+- **車隊動態甘特圖**：呈現各車次的配送與時序安排。
+- **ESG 數據面板**：估算 Scope 3 減碳量與相關碳費節省。
+
+### 2. 動態路徑重新規劃 (Folium Map)
+於互動式地圖中，灰色虛線為動態事件（如交通阻塞）發生前的原始路徑，彩色實線為系統即時重新規劃後的避堵路徑：
 
 ![Taipei Route Detour Map](docs/delivery_map.html)
 *(註：請直接在專案執行後，以瀏覽器雙擊打開 [docs/delivery_map.html](file:///docs/delivery_map.html) 進行縮放與互動查看。)*
 
-### 2. 三維車載立體堆疊圖 (Matplotlib 3D)
-實時渲染車廂內部空間的包裹堆疊方案。每種包裹皆依裝載屬性著色，完全符合 LIFO 與 >60% 重力支撐物理防線：
+### 3. 三維裝載示意圖 (Matplotlib 3D)
+使用 Matplotlib 繪製車廂內包裹的三維堆疊狀態，以驗證 LIFO 與 60% 重力支撐約束：
 
 ![3D Truck Loading Plan](docs/loading_truck_1.png)
 
@@ -110,7 +123,7 @@ g++ -std=c++2a -O3 -Icore/include core/src/main.cpp core/src/Packager.cpp core/s
 ```
 
 ### 2. 執行自動化測試 (pytest)
-我們使用 pytest 部署了 13 個全面的整合單元測試案例（涵蓋時間窗逾時、LIFO 違規防線、ALNS 收斂性與動態重新規劃）：
+本專案包含 13 個整合與單元測試案例，涵蓋時間窗約束、LIFO 規則、ALNS 求解正確性與動態事件重新規劃等測試：
 ```bash
 # 確保已進入虛擬環境，並位於專案根目錄下
 pip install pytest matplotlib folium nlohmann-json
@@ -141,7 +154,7 @@ pytest -v tests/
 ├── run_demo.py             # 多車次動態時間步模擬整合示範入口
 ├── CONTEXT.md              # 專案導覽、CodeGraph 知識圖譜與 API 契約協議
 ├── worklog.md              # 專案開發進度紀錄與詳細步驟日誌
-├── README.md               # 本專案說明文件檔 (門面精雕)
+├── README.md               # 本專案說明文件
 ├── run_all.bat             # Windows 一鍵編譯測試與展示腳本
 └── run_all.sh              # Linux/macOS 一鍵編譯測試與展示腳本
 ```

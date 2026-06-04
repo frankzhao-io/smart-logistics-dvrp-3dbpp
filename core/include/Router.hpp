@@ -11,6 +11,7 @@ class DistanceMatrix {
 public:
     DistanceMatrix() = default;
     void initialize(const std::vector<Location>& locations);
+    void initialize_from_matrix(const std::vector<double>& flat_matrix, int num_locs);
     
     // Fast O(1) flattened query
     inline double get_distance(int from_idx, int to_idx) const {
@@ -42,7 +43,9 @@ public:
         const std::vector<Location>& locations,
         const std::vector<Vehicle>& vehicles,
         const std::vector<Package>& packages,
-        int max_iterations
+        int max_iterations,
+        const std::vector<double>& external_matrix = {},
+        double eco_weight = 0.0
     );
 
     // Evaluates a given route sequence and calculates times, weights, and validity
@@ -95,6 +98,8 @@ private:
 
     // Roulette wheel selection helper
     int select_operator(const std::vector<double>& weights);
+
+    double eco_weight = 0.0; // Dynamic optimization weight (0.0: cost, 1.0: ESG carbon)
 };
 
 } // namespace SmartLogistics

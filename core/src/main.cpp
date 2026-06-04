@@ -46,6 +46,9 @@ int main() {
                 if (item.contains("capacity")) {
                     v.capacity = item.at("capacity").get<double>();
                 }
+                if (item.contains("empty_weight")) {
+                    v.empty_weight = item.at("empty_weight").get<double>();
+                }
                 vehicles.push_back(v);
             }
         }
@@ -59,7 +62,35 @@ int main() {
             }
 
             CornerPointPacker packer;
-            LoadingPlan plan = packer.pack(vehicles[0], packages);
+            LoadingPlan plan;
+
+            if (input_json.contains("delivery_sequence") && input_json.contains("locations")) {
+                std::vector<int> delivery_sequence;
+                for (const auto& item : input_json["delivery_sequence"]) {
+                    delivery_sequence.push_back(item.get<int>());
+                }
+
+                std::vector<Location> locations;
+                for (const auto& item : input_json["locations"]) {
+                    Location loc;
+                    loc.id = item.at("id").get<int>();
+                    loc.x = item.at("x").get<double>();
+                    loc.y = item.at("y").get<double>();
+                    loc.ready_time = item.at("ready_time").get<double>();
+                    loc.due_time = item.at("due_time").get<double>();
+                    loc.service_time = item.at("service_time").get<double>();
+                    if (item.contains("package_ids")) {
+                        for (const auto& pkg_id : item["package_ids"]) {
+                            loc.package_ids.push_back(pkg_id.get<int>());
+                        }
+                    }
+                    locations.push_back(loc);
+                }
+
+                plan = packer.pack_coupled(vehicles[0], packages, delivery_sequence, locations);
+            } else {
+                plan = packer.pack(vehicles[0], packages);
+            }
 
             // Serialize output LoadingPlan
             json output;
@@ -122,8 +153,20 @@ int main() {
                 max_iterations = input_json["iterations"].get<int>();
             }
 
+            double eco_weight = 0.0;
+            if (input_json.contains("eco_weight")) {
+                eco_weight = input_json["eco_weight"].get<double>();
+            }
+
+            std::vector<double> external_matrix;
+            if (input_json.contains("distance_matrix")) {
+                for (const auto& val : input_json["distance_matrix"]) {
+                    external_matrix.push_back(val.get<double>());
+                }
+            }
+
             VRPTWSolver solver;
-            std::vector<Route> routes = solver.solve_alns(locations, vehicles, packages, max_iterations);
+            std::vector<Route> routes = solver.solve_alns(locations, vehicles, packages, max_iterations, external_matrix, eco_weight);
 
             // Serialize output routes
             json output;
@@ -137,6 +180,10 @@ int main() {
                 rt_json["total_distance"] = rt.total_distance;
                 rt_json["total_weight"] = rt.total_weight;
                 rt_json["valid"] = rt.valid;
+                rt_json["late_penalty"] = rt.late_penalty;
+                rt_json["rehandling_penalty"] = rt.rehandling_penalty;
+                rt_json["scope3_emissions"] = rt.scope3_emissions;
+                rt_json["eco_weight"] = rt.eco_weight;
                 routes_arr.push_back(rt_json);
             }
             output["routes"] = routes_arr;

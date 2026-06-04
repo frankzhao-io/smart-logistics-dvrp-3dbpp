@@ -21,6 +21,11 @@ void DistanceMatrix::initialize(const std::vector<Location>& locations) {
     }
 }
 
+void DistanceMatrix::initialize_from_matrix(const std::vector<double>& flat_matrix, int num_locs) {
+    matrix = flat_matrix;
+    num_locations = num_locs;
+}
+
 const Package* VRPTWSolver::find_package(int pkg_id, const std::vector<Package>& packages) const {
     for (const auto& pkg : packages) {
         if (pkg.id == pkg_id) {
@@ -42,6 +47,8 @@ Route VRPTWSolver::evaluate_route(
     route.vehicle_id = vehicle_id;
     route.node_sequence = node_sequence;
     route.valid = true;
+    route.eco_weight = this->eco_weight;
+    route.scope3_emissions = 0.0;
 
     if (node_sequence.empty()) {
         route.valid = false;
@@ -61,6 +68,24 @@ Route VRPTWSolver::evaluate_route(
 
     std::vector<Package> route_packages;
 
+    // Collect packages starting at the depot (Node 0) / starting location
+    int start_node = node_sequence[0];
+    const Location* start_loc = nullptr;
+    for (const auto& loc : locations) {
+        if (loc.id == start_node) {
+            start_loc = &loc;
+            break;
+        }
+    }
+    if (start_loc != nullptr) {
+        for (int pkg_id : start_loc->package_ids) {
+            if (const Package* pkg = find_package(pkg_id, packages)) {
+                route_weight += pkg->weight;
+                route_packages.push_back(*pkg);
+            }
+        }
+    }
+
     for (size_t i = 1; i < len; ++i) {
         int prev = node_sequence[i - 1];
         int curr = node_sequence[i];
@@ -72,9 +97,10 @@ Route VRPTWSolver::evaluate_route(
 
         const Location& curr_loc = locations[curr];
 
-        // Time window check
+        // Time window check (Soft Time Window with late penalty)
         if (arrival_t > curr_loc.due_time) {
-            route.valid = false;
+            double delay = arrival_t - curr_loc.due_time;
+            route.late_penalty += delay * 50.0; // Penalty of 50.0 units per second late
         }
 
         double start_service_t = std::max(arrival_t, curr_loc.ready_time);
@@ -108,6 +134,110 @@ Route VRPTWSolver::evaluate_route(
         LoadingPlan pack_plan = packer.pack_coupled(vehicle, route_packages, node_sequence, locations);
         if (!pack_plan.placed_success) {
             route.valid = false;
+        } else {
+            // Calculate package LIFO violations
+            std::map<int, int> package_delivery_order;
+            int seq_idx = 0;
+            for (int node_id : node_sequence) {
+                if (node_id == 0) continue;
+                seq_idx++;
+                for (const auto& loc : locations) {
+                    if (loc.id == node_id) {
+                        for (int pkg_id : loc.package_ids) {
+                            package_delivery_order[pkg_id] = seq_idx;
+                        }
+                    }
+                }
+            }
+
+            std::map<int, int> package_violations;
+            int total_lifo_violations = 0;
+            for (const auto& pl : pack_plan.placements) {
+                int v = packer.count_lifo_violations(pl, pack_plan.placements, package_delivery_order);
+                if (v > 0) {
+                    package_violations[pl.package_id] = v;
+                    total_lifo_violations += v;
+                }
+            }
+
+            // If there are LIFO violations, apply service time penalties and cost penalties
+            route.rehandling_penalty = total_lifo_violations * 1.0; // 1.0 distance units equivalent cost penalty
+            if (this->eco_weight > 0.5) {
+                // In Eco mode, rehandling penalty represents idle engine carbon emissions
+                route.rehandling_penalty = total_lifo_violations * 2.0; 
+            }
+
+            // Recalculate arrival/departure times and late penalties with extra rehandling time
+            route.late_penalty = 0.0;
+            double re_curr_time = 0.0;
+            route.arrival_times[0] = 0.0;
+            route.departure_times[0] = 0.0;
+
+            double current_onboard_cargo_weight = route_weight;
+            double total_hybrid_cost = 0.0;
+            double total_eco_cost = 0.0;
+
+            for (size_t i = 1; i < len; ++i) {
+                int prev = node_sequence[i - 1];
+                int curr = node_sequence[i];
+
+                double dist = dist_matrix.get_distance(prev, curr);
+                double travel_t = dist_matrix.get_travel_time(prev, curr);
+                
+                // Calculate congestion multiplier
+                double mult = (dist > 1e-4) ? (travel_t / dist) : 1.0;
+                
+                // Calculate Eco cost and Traditional Cost
+                double cargo_ratio = current_onboard_cargo_weight / std::max(vehicle.max_weight, 1.0);
+                double weight_factor = 1.0 + 0.5 * cargo_ratio; // full load burns 50% more fuel
+                double jam_factor = 1.0 + 1.0 * (mult - 1.0);   // stop-and-go penalty
+                double leg_eco_cost = dist * mult * weight_factor * jam_factor;
+                double leg_traditional_cost = dist * mult;
+                
+                double leg_hybrid_cost = (1.0 - this->eco_weight) * leg_traditional_cost + this->eco_weight * leg_eco_cost;
+                total_hybrid_cost += leg_hybrid_cost;
+                total_eco_cost += leg_eco_cost;
+
+                double arrival_t = re_curr_time + travel_t;
+                const Location& curr_loc = locations[curr];
+
+                // Time window check (Soft Time Window with late penalty)
+                if (arrival_t > curr_loc.due_time) {
+                    double delay = arrival_t - curr_loc.due_time;
+                    route.late_penalty += delay * 50.0;
+                }
+
+                double extra_service_time = 0.0;
+                if (curr != 0) {
+                    for (int pkg_id : curr_loc.package_ids) {
+                        if (package_violations.find(pkg_id) != package_violations.end()) {
+                            extra_service_time += package_violations[pkg_id] * 2.0; // 2.0 units shifting penalty (~6 mins) per blocking package
+                        }
+                    }
+                }
+
+                double start_service_t = std::max(arrival_t, curr_loc.ready_time);
+                double depart_t = start_service_t + curr_loc.service_time + extra_service_time;
+
+                route.arrival_times[i] = arrival_t;
+                route.departure_times[i] = depart_t;
+                re_curr_time = depart_t;
+
+                // Subtract delivered weight
+                if (curr != 0) {
+                    for (int pkg_id : curr_loc.package_ids) {
+                        if (const Package* pkg = find_package(pkg_id, packages)) {
+                            current_onboard_cargo_weight -= pkg->weight;
+                        }
+                    }
+                    if (current_onboard_cargo_weight < 0.0) {
+                        current_onboard_cargo_weight = 0.0;
+                    }
+                }
+            }
+            route.total_distance = total_hybrid_cost;
+            route.scope3_emissions = total_eco_cost * 0.232; // 0.232 kg CO2 per km
+            route.eco_weight = this->eco_weight;
         }
     }
 
@@ -168,14 +298,14 @@ std::vector<int> VRPTWSolver::worst_cost_destroy(
 
         Vehicle v = vehicles[std::min(r, vehicles.size() - 1)];
         Route full_route = evaluate_route(seq, v.id, v, locations, packages, dist_matrix);
-        double full_dist = full_route.total_distance;
+        double full_dist = full_route.get_cost();
 
         for (size_t i = 1; i < seq.size() - 1; ++i) {
             std::vector<int> reduced_seq = seq;
             reduced_seq.erase(reduced_seq.begin() + i);
 
             Route reduced_route = evaluate_route(reduced_seq, v.id, v, locations, packages, dist_matrix);
-            double reduced_dist = (reduced_seq.size() <= 2) ? 0.0 : reduced_route.total_distance;
+            double reduced_dist = (reduced_seq.size() <= 2) ? 0.0 : reduced_route.get_cost();
 
             double saving = full_dist - reduced_dist;
             cost_list.push_back({seq[i], saving});
@@ -231,7 +361,7 @@ void VRPTWSolver::greedy_repair(
             double old_dist = 0.0;
             if (seq.size() > 2) {
                 Route old_r = evaluate_route(seq, v.id, v, locations, packages, dist_matrix);
-                old_dist = old_r.total_distance;
+                old_dist = old_r.get_cost();
             }
 
             for (size_t i = 1; i < seq.size(); ++i) {
@@ -240,7 +370,7 @@ void VRPTWSolver::greedy_repair(
 
                 Route eval = evaluate_route(cand_seq, v.id, v, locations, packages, dist_matrix);
                 if (eval.valid) {
-                    double increase = eval.total_distance - old_dist;
+                    double increase = eval.get_cost() - old_dist;
                     if (increase < best_increase) {
                         best_increase = increase;
                         best_route_idx = static_cast<int>(r);
@@ -291,7 +421,7 @@ void VRPTWSolver::regret_repair(
             double old_dist = 0.0;
             if (seq.size() > 2) {
                 Route old_r = evaluate_route(seq, v.id, v, locations, packages, dist_matrix);
-                old_dist = old_r.total_distance;
+                old_dist = old_r.get_cost();
             }
 
             double min_route_increase = 1e9;
@@ -303,7 +433,7 @@ void VRPTWSolver::regret_repair(
 
                 Route eval = evaluate_route(cand_seq, v.id, v, locations, packages, dist_matrix);
                 if (eval.valid) {
-                    double increase = eval.total_distance - old_dist;
+                    double increase = eval.get_cost() - old_dist;
                     if (increase < min_route_increase) {
                         min_route_increase = increase;
                         min_route_pos = static_cast<int>(i);
@@ -392,12 +522,19 @@ std::vector<Route> VRPTWSolver::solve_alns(
     const std::vector<Location>& locations,
     const std::vector<Vehicle>& vehicles,
     const std::vector<Package>& packages,
-    int max_iterations
+    int max_iterations,
+    const std::vector<double>& external_matrix,
+    double eco_weight
 ) {
+    this->eco_weight = eco_weight;
     std::srand(101); // Stable random seed for repeatability
 
     DistanceMatrix dist_matrix;
-    dist_matrix.initialize(locations);
+    if (!external_matrix.empty()) {
+        dist_matrix.initialize_from_matrix(external_matrix, static_cast<int>(locations.size()));
+    } else {
+        dist_matrix.initialize(locations);
+    }
 
     int num_customers = static_cast<int>(locations.size()) - 1;
     if (num_customers <= 0 || vehicles.empty()) {
@@ -454,11 +591,15 @@ std::vector<Route> VRPTWSolver::solve_alns(
 
     // Evaluate initial total distance
     double best_cost = 0.0;
+    int initial_placed_nodes = 0;
     for (size_t i = 0; i < sequences.size(); ++i) {
         Vehicle v = vehicles[std::min(i, vehicles.size() - 1)];
         Route r = evaluate_route(sequences[i], v.id, v, locations, packages, dist_matrix);
-        best_cost += r.total_distance;
+        best_cost += r.get_cost();
+        initial_placed_nodes += static_cast<int>(sequences[i].size()) - 2;
     }
+    int initial_unserved = num_customers - initial_placed_nodes;
+    best_cost += initial_unserved * 10000.0;
 
     std::vector<std::vector<int>> best_sequences = sequences;
     std::vector<std::vector<int>> current_sequences = sequences;
@@ -482,6 +623,22 @@ std::vector<Route> VRPTWSolver::solve_alns(
     for (int iter = 0; iter < max_iterations; ++iter) {
         std::vector<std::vector<int>> temp_sequences = current_sequences;
 
+        // Find all currently unserved nodes
+        std::vector<bool> served(num_customers + 1, false);
+        for (const auto& seq : temp_sequences) {
+            for (size_t i = 1; i < seq.size() - 1; ++i) {
+                if (seq[i] >= 0 && seq[i] <= num_customers) {
+                    served[seq[i]] = true;
+                }
+            }
+        }
+        std::vector<int> unserved;
+        for (int i = 1; i <= num_customers; ++i) {
+            if (!served[i]) {
+                unserved.push_back(i);
+            }
+        }
+
         // Roulette Wheel Selection
         int op_destroy = select_operator(d_weights);
         int op_repair = select_operator(r_weights);
@@ -492,6 +649,13 @@ std::vector<Route> VRPTWSolver::solve_alns(
             removed = random_destroy(temp_sequences, num_to_destroy);
         } else {
             removed = worst_cost_destroy(temp_sequences, num_to_destroy, vehicles, locations, packages, dist_matrix);
+        }
+
+        // Add currently unserved nodes to the removed list so they get a chance to be repaired/inserted
+        for (int node : unserved) {
+            if (std::find(removed.begin(), removed.end(), node) == removed.end()) {
+                removed.push_back(node);
+            }
         }
 
         // Apply Repair
@@ -513,16 +677,15 @@ std::vector<Route> VRPTWSolver::solve_alns(
                 valid_solution = false;
                 break;
             }
-            temp_cost += r.total_distance;
+            temp_cost += r.get_cost();
             placed_nodes += static_cast<int>(temp_sequences[i].size()) - 2;
         }
 
-        // Check if all nodes are still served
-        if (placed_nodes < num_customers) {
-            valid_solution = false;
-        }
-
         if (valid_solution) {
+            // Soft unserved customer penalty (10000.0 per unserved customer)
+            int unserved_count = num_customers - placed_nodes;
+            temp_cost += unserved_count * 10000.0;
+
             double score = 0.0;
             if (temp_cost < best_cost - 1e-4) {
                 // 1. Found a new global best!

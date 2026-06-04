@@ -1,6 +1,7 @@
 import folium
 import os
 import random
+from simulator import routing
 
 def generate_route_map(routes: list, locations: list, save_path: str, original_routes: dict = None):
     """
@@ -65,11 +66,18 @@ def generate_route_map(routes: list, locations: list, save_path: str, original_r
             
             orig_points = []
             valid_seq = True
-            for node_id in orig_seq:
-                if node_id in loc_dict:
-                    orig_points.append([loc_dict[node_id]["lat"], loc_dict[node_id]["lon"]])
+            for i in range(1, len(orig_seq)):
+                from_node = loc_dict.get(orig_seq[i-1])
+                to_node = loc_dict.get(orig_seq[i])
+                if from_node and to_node:
+                    leg_points = routing.get_route_geometry(from_node, to_node)
+                    if not orig_points:
+                        orig_points.extend(leg_points)
+                    else:
+                        orig_points.extend(leg_points[1:])
                 else:
                     valid_seq = False
+                    break
                     
             if valid_seq and len(orig_points) >= 2:
                 folium.PolyLine(
@@ -93,11 +101,17 @@ def generate_route_map(routes: list, locations: list, save_path: str, original_r
             
         color = colors[idx % len(colors)]
         
-        # Build coordinates list for PolyLine
+        # Build coordinates list for PolyLine using winding road geometries
         points = []
-        for node_id in seq:
-            if node_id in loc_dict:
-                points.append([loc_dict[node_id]["lat"], loc_dict[node_id]["lon"]])
+        for i in range(1, len(seq)):
+            from_node = loc_dict.get(seq[i-1])
+            to_node = loc_dict.get(seq[i])
+            if from_node and to_node:
+                leg_points = routing.get_route_geometry(from_node, to_node)
+                if not points:
+                    points.extend(leg_points)
+                else:
+                    points.extend(leg_points[1:])
             
         if len(points) >= 2:
             folium.PolyLine(

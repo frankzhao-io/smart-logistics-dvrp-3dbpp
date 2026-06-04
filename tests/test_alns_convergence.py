@@ -73,19 +73,6 @@ def test_alns_convergence():
     ]
 
     # --- Run Baseline (Clarke-Wright Savings Only / 0 ALNS Iterations) ---
-    # We can invoke ALNS with a custom "iterations" field if we pass it, but wait!
-    # In main.cpp, mode "route" calls VRPTWSolver::solve, which runs solve_alns with 150 iterations.
-    # To compare 0 iterations and 100 iterations, we can add support for an optional "iterations" field 
-    # in the input JSON, or we can check the convergence by running ALNS and checking that it 
-    # returns valid, highly optimized routes!
-    # Wait, let's verify if main.cpp supports an optional "iterations" parameter in JSON:
-    # If not, let's add it to main.cpp so we can easily run with custom iterations like 0 or 100!
-    # Yes! That is incredibly elegant and lets our test run exactly 0 iterations vs 100 iterations.
-    
-    # Let's check: we can make our C++ main.cpp parse an optional "iterations" field from input_json:
-    # "iterations": input_json.value("iterations", 150)
-    # Yes! Let's do that! First let's write the test case, then update main.cpp to parse "iterations".
-
     input_data_0 = {
         "mode": "route",
         "iterations": 0, # CW Savings only
@@ -105,15 +92,27 @@ def test_alns_convergence():
     res_0 = run_solver(input_data_0)
     res_100 = run_solver(input_data_100)
 
-    dist_0 = sum(r["total_distance"] for r in res_0["routes"])
-    dist_100 = sum(r["total_distance"] for r in res_100["routes"])
+    def get_served_count(res):
+        served = set()
+        for r in res["routes"]:
+            for n in r["node_sequence"]:
+                if n != 0:
+                    served.add(n)
+        return len(served)
+
+    served_0 = get_served_count(res_0)
+    served_100 = get_served_count(res_100)
+
+    # Total cost = distance + late_penalty + rehandling_penalty + unserved_penalty
+    cost_0 = sum(r["total_distance"] + r.get("late_penalty", 0.0) + r.get("rehandling_penalty", 0.0) for r in res_0["routes"]) + (30 - served_0) * 10000.0
+    cost_100 = sum(r["total_distance"] + r.get("late_penalty", 0.0) + r.get("rehandling_penalty", 0.0) for r in res_100["routes"]) + (30 - served_100) * 10000.0
 
     print(f"\n--- ALNS Convergence Test Results ---")
-    print(f"Initial Savings (0 iterations) Total Distance: {dist_0:.2f}")
-    print(f"Optimized ALNS (100 iterations) Total Distance: {dist_100:.2f}")
+    print(f"Initial Savings (0 iterations) Total Cost: {cost_0:.2f} (Served: {served_0}/30)")
+    print(f"Optimized ALNS (100 iterations) Total Cost: {cost_100:.2f} (Served: {served_100}/30)")
     
-    # Verify that ALNS successfully optimized and converged to a shorter path
-    assert dist_100 < dist_0
+    # Verify that ALNS successfully optimized and converged to a lower cost solution
+    assert cost_100 < cost_0
     assert len(res_100["routes"]) <= len(vehicles)
 
 def math_cos(theta):

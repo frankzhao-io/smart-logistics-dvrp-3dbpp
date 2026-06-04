@@ -20,6 +20,12 @@ public:
         const std::vector<Location>& locations
     );
 
+    int count_lifo_violations(
+        const Placement& box,
+        const std::vector<Placement>& placements,
+        const std::map<int, int>& package_delivery_order
+    ) const;
+
 private:
     // Checks if a box of size (dx, dy, dz) placed at (x, y, z) overlaps with any already placed boxes
     bool check_overlap(const Placement& new_box, const std::vector<Placement>& placed_boxes) const;

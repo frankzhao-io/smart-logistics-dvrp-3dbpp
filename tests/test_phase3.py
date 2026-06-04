@@ -58,12 +58,11 @@ def test_coupled_lifo_constraint():
     
     result = run_solver(input_data)
     
-    # Since [0, 1, 2, 0] is LIFO invalid and [0, 2, 1, 0] is time window invalid,
-    # the solver cannot merge them and must return separate routes or an invalid route.
-    # Let's check that the generated route sequence is [0, 1, 0] (serving only 1 node because it couldn't merge).
+    # Under soft LIFO and soft time windows, both customers are successfully served
+    # by routing them in the optimal sequence [0, 2, 1, 0] to minimize penalties.
     assert len(result["routes"]) >= 1
     route = result["routes"][0]
-    assert route["node_sequence"] == [0, 1, 0]
+    assert route["node_sequence"] == [0, 2, 1, 0]
     assert route["valid"] is True
 
 def test_gravity_support_constraint():

@@ -289,10 +289,12 @@ LoadingPlan CornerPointPacker::pack_coupled(
                     continue;
                 }
 
-                // 4. LIFO check
+                // 4. LIFO check (Bypassed as a hard constraint; evaluated soft-ly with penalty)
+                /*
                 if (!check_lifo_constraint(potential_placement, plan.placements, package_delivery_order)) {
                     continue;
                 }
+                */
 
                 // 5. Gravity support check (must be supported by >= 60%)
                 if (!check_gravity_support(potential_placement, plan.placements)) {
@@ -354,6 +356,37 @@ LoadingPlan CornerPointPacker::pack_coupled(
     plan.placed_success = (placed_count == packages.size());
 
     return plan;
+}
+
+int CornerPointPacker::count_lifo_violations(
+    const Placement& box,
+    const std::vector<Placement>& placements,
+    const std::map<int, int>& package_delivery_order
+) const {
+    int violations = 0;
+    int idx_box = 9999;
+    if (package_delivery_order.find(box.package_id) != package_delivery_order.end()) {
+        idx_box = package_delivery_order.at(box.package_id);
+    }
+
+    for (const auto& placed : placements) {
+        if (placed.package_id == box.package_id) continue;
+        int idx_placed = 9999;
+        if (package_delivery_order.find(placed.package_id) != package_delivery_order.end()) {
+            idx_placed = package_delivery_order.at(placed.package_id);
+        }
+
+        // Check Y-Z overlap projection
+        bool y_overlap = (box.pos.y < placed.pos.y + placed.dy) && (placed.pos.y < box.pos.y + box.dy);
+        bool z_overlap = (box.pos.z < placed.pos.z + placed.dz) && (placed.pos.z < box.pos.z + box.dz);
+        if (y_overlap && z_overlap) {
+            // box is delivered earlier (idx_box < idx_placed), but placed is closer to the door (placed.pos.x >= box.pos.x)
+            if (idx_box < idx_placed && placed.pos.x >= box.pos.x) {
+                violations++;
+            }
+        }
+    }
+    return violations;
 }
 
 } // namespace SmartLogistics
